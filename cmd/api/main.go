@@ -8,12 +8,20 @@ import (
 	"time"
 
 	"github.com/pranjalbarnwal/olx-api/internal/config"
+	"github.com/pranjalbarnwal/olx-api/internal/db"
 	"github.com/pranjalbarnwal/olx-api/internal/handlers"
 )
 
 func main() {
 
 	cfg := config.MustLoad()
+
+	_, err := db.Connect(cfg.DatabaseUrl)
+	if err != nil {
+		log.Fatalf("main.db.connect: %v", err)
+	}
+
+	fmt.Println("Database is connected")
 	fmt.Println("OLX server starting...")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handlers.Health)
