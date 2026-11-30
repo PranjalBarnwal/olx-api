@@ -3,7 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -18,17 +18,20 @@ type listing struct {
 }
 
 type ListingHandler struct {
-	db *sql.DB
+	db     *sql.DB
+	logger *slog.Logger
 }
 
-func NewListingHandler(db *sql.DB) *ListingHandler {
+func NewListingHandler(db *sql.DB, logger *slog.Logger) *ListingHandler {
 	return &ListingHandler{
-		db: db,
+		db:     db,
+		logger: logger,
 	}
 }
 
 func (lh ListingHandler) GetListings(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	start := time.Now()
 	rows, err := lh.db.QueryContext(
 		ctx,
 		`SELECT id, title, description, price, city, created_at
@@ -37,7 +40,7 @@ func (lh ListingHandler) GetListings(w http.ResponseWriter, r *http.Request) {
 			LIMIT 100`,
 	)
 	if err != nil {
-		log.Printf("query: %v", err)
+		lh.logger.Error("query failed", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -49,7 +52,7 @@ func (lh ListingHandler) GetListings(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var l listing
 		if err := rows.Scan(&l.ID, &l.Title, &l.Description, &l.Price, &l.City, &l.CreatedAt); err != nil {
-			log.Printf("rows.scan: %v", err)
+			lh.logger.Error("rows.scan", "err", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
@@ -58,10 +61,12 @@ func (lh ListingHandler) GetListings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := rows.Err(); err != nil {
-		log.Printf("rows.err: %v", err)
+		lh.logger.Error("rows.err", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+
+	lh.logger.Info("listings fetched", "count", len(listings), "duration", time.Since(start))
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
@@ -71,16 +76,25 @@ func (lh ListingHandler) GetListings(w http.ResponseWriter, r *http.Request) {
 func (lh ListingHandler) DeleteListing(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
-	_, err := lh.db.ExecContext(
+	res, err := lh.db.ExecContext(
 		ctx,
 		`DELETE FROM listings WHERE id = $1`,
 		id,
 	)
 
 	if err != nil {
-		log.Printf("delete %v", err)
+		lh.logger.Error("delete failed", "listing_id", id, "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
+	}
+
+	rowsAffected, err := res.RowsAffected()
+	if err != nil {
+		lh.logger.Warn("delete rows affected unknown", "listing_id", id, "err", err)
+	} else if rowsAffected == 0 {
+		lh.logger.Warn("listing not found", "listing_id", id)
+	} else {
+		lh.logger.Info("listing deleted", "listing_id", id)
 	}
 
 	w.WriteHeader(http.StatusNoContent)

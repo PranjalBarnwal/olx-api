@@ -10,6 +10,7 @@ type Config struct {
 	Port        string
 	Env         string
 	DatabaseUrl string
+	LogLevel    string
 }
 
 func MustLoad() Config {
@@ -30,9 +31,18 @@ func MustLoad() Config {
 		panic("DATABASE_URL is required")
 	}
 
+	logLevel := os.Getenv("LOG_LEVEL")
+	if logLevel == "" {
+		logLevel = "info"
+		if env == "development" {
+			logLevel = "debug"
+		}
+	}
+
 	return Config{
 		port,
 		env,
 		dbUrl,
+		logLevel,
 	}
 }

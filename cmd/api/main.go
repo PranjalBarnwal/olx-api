@@ -1,10 +1,10 @@
 package main
 
 import (
-	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	_ "net/http/pprof"
+	"os"
 	"time"
 
 	"github.com/pranjalbarnwal/olx-api/internal/config"
@@ -16,15 +16,20 @@ func main() {
 
 	cfg := config.MustLoad()
 
+	level := slog.LevelInfo
+
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+
 	db, err := db.Connect(cfg.DatabaseUrl)
 	if err != nil {
-		log.Fatalf("main.db.connect: %v", err)
+		logger.Error("main.db.connect", "err", err)
+		os.Exit(1)
 	}
 
-	lh := handlers.NewListingHandler(db)
+	lh := handlers.NewListingHandler(db, logger)
 
-	fmt.Println("Database is connected")
-	fmt.Println("OLX server starting...")
+	logger.Info("Database is connected")
+	logger.Info("OLX server starting...")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handlers.Health)
 	mux.HandleFunc("GET /listings", lh.GetListings)
@@ -37,8 +42,9 @@ func main() {
 		WriteTimeout: time.Second * 30,
 		IdleTimeout:  time.Second * 60,
 	}
-	log.Printf("Server running at PORT %s", cfg.Port)
+	logger.Info("Server running", "port", cfg.Port)
 	if err := srv.ListenAndServe(); err != nil {
-		log.Fatalf("server failed: %v", err)
+		logger.Error("server failed", "err", err)
+		os.Exit(1)
 	}
 }
