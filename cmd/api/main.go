@@ -21,11 +21,14 @@ func main() {
 		log.Fatalf("main.db.connect: %v", err)
 	}
 
+	lh := handlers.NewListingHandler(db)
+
 	fmt.Println("Database is connected")
 	fmt.Println("OLX server starting...")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handlers.Health)
-	mux.HandleFunc("GET /listings", handlers.GetListings(db))
+	mux.HandleFunc("GET /listings", lh.GetListings)
+	mux.HandleFunc("DELETE /listing/{id}", lh.DeleteListing)
 
 	srv := http.Server{
 		Addr:         ":" + cfg.Port,
